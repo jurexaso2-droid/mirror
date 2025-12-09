@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Screen Mirror</title>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <style>
+        body { font-family: sans-serif; text-align: center; padding: 20px; background: #222; color: #fff; }
+        h1 { font-size: 1.2rem; }
+        .hidden { display: none; }
+        #video-container { width: 100%; height: 80vh; background: #000; margin-top: 10px; }
+        video { width: 100%; height: 100%; object-fit: contain; }
+        input { padding: 10px; border-radius: 5px; border: none; width: 70%; margin-bottom: 10px; }
+        button { padding: 15px 30px; background: #28a745; color: white; border: none; border-radius: 5px; font-size: 1rem; cursor: pointer; width: 100%; margin-bottom: 10px; }
+        .role-btn { margin: 10px 0; background: #007bff; }
+        #status { margin-top: 10px; color: #ffeb3b; }
+    </style>
+</head>
+<body>
+
+    <div id="setup-panel">
+        <h1>Select Role</h1>
+        <button class="role-btn" onclick="setupMonitor()">I am the MONITOR (Current Phone)</button>
+        <button class="role-btn" onclick="setupSender()">I am the SENDER (Old Phone)</button>
+    </div>
+
+    <!-- Monitor View -->
+    <div id="monitor-view" class="hidden">
+        <h3>Monitor Mode</h3>
+        <p>Send this ID to your old phone:</p>
+        <h2 id="my-id" style="color:#00ff00; border: 1px dashed white; padding: 10px;">Generating ID...</h2>
+        <div id="video-container">
+            <video id="remote-video" autoplay playsinline></video>
+        </div>
+    </div>
+
+    <!-- Sender View -->
+    <div id="sender-view" class="hidden">
+        <h3>Sender Mode</h3>
+        <input type="text" id="target-id" placeholder="Enter ID from Monitor Phone">
+        <button onclick="startSharing()">Start Screen Mirroring</button>
+        <!-- Silent audio element to keep background alive -->
+        <audio id="keep-alive" loop>
+            <source src="https://www.soundjay.com/misc/sounds/silence-10sec.mp3" type="audio/mp3">
+        </audio>
+    </div>
+
+    <p id="status"></p>
+
+    <script>
+        let peer = null;
+
+        function setupMonitor() {
+            document.getElementById('setup-panel').classList.add('hidden');
+            document.getElementById('monitor-view').classList.remove('hidden');
+
+            // Initialize PeerJS
+            peer = new Peer();
+
+            peer.on('open', (id) => {
+                document.getElementById('my-id').innerText = id;
+                document.getElementById('status').innerText = "Waiting for connection...";
+            });
+
+            peer.on('call', (call) => {
+                call.answer(); // Answer the call automatically
+                call.on('stream', (remoteStream) => {
+                    const video = document.getElementById('remote-video');
+                    video.srcObject = remoteStream;
+                    document.getElementById('status').innerText = "Connected! Viewing screen.";
+                });
+            });
+        }
+
+        function setupSender() {
+            document.getElementById('setup-panel').classList.add('hidden');
+            document.getElementById('sender-view').classList.remove('hidden');
+            
+            // Initialize PeerJS
+            peer = new Peer();
+            peer.on('open', (id) => {
+                document.getElementById('status').innerText = "Ready to connect.";
+            });
+        }
+
+        async function startSharing() {
+            const targetId = document.getElementById('target-id').value;
+            if (!targetId) return alert("Please enter the Monitor ID");
+
+            try {
+                // 1. Ask for Screen Recording Permission
+                const stream = await navigator.mediaDevices.getDisplayMedia({
+                    video: { cursor: "always" },
+                    audio: false 
+                });
+
+                // 2. Connect to Monitor
+                const call = peer.call(targetId, stream);
+                
+                document.getElementById('status').innerText = "Sharing Screen...";
+
+                // 3. Hack: Play silent audio to try and keep browser active in background
+                const audio = document.getElementById('keep-alive');
+                audio.play();
+
+                // Stop sharing handling
+                stream.getVideoTracks()[0].onended = () => {
+                    document.getElementById('status').innerText = "Screen sharing stopped.";
+                    call.close();
+                };
+
+            } catch (err) {
+                console.error("Error: " + err);
+                alert("Error starting screen share. Ensure you are on HTTPS and allowed permissions. " + err);
+            }
+        }
+    </script>
+</body>
+</html>
